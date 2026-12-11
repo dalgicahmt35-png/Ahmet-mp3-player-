@@ -182,8 +182,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, favorites: Set<String>,
- controller: MediaController?, onRefresh: () -> Unit, onPlay: (Track) -> Unit, onToggle: () -> Unit,
- onSeek: (Long) -> Unit, onFavorite: (Track) -> Unit) {
+ controller: MediaController?, onlineTracks: List<Track>, onlineLoading: Boolean, onlineError: String?,
+ onRefresh: () -> Unit, onPlay: (Track) -> Unit, onSearchOnline: (String) -> Unit,
+ onPlayOnlineQueue: (Track) -> Unit, onToggle: () -> Unit, onSeek: (Long) -> Unit, onFavorite: (Track) -> Unit) {
  var positionMs by remember { mutableLongStateOf(0L) }
  var durationMs by remember { mutableLongStateOf(0L) }
  var draggingPosition by remember { mutableStateOf<Float?>(null) }
@@ -207,23 +208,47 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Ana sayfa") })
    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.Favorite, null) }, label = { Text("Favoriler") })
    NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Kitaplığım") })
+   NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.Language, null) }, label = { Text("İnternet") })
   }
  }) { padding ->
   Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
    Spacer(Modifier.height(18.dp))
    Text("AHMET MP3 PLAYER", color = Color(0xFF1ED760), fontWeight = FontWeight.Bold)
-   Text(if (tab == 1) "Favori şarkıların" else "Müziğin, senin ritmin.", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+   Text(if (tab == 1) "Favori şarkıların" else if (tab == 3) "İnternetten müzik keşfet" else "Müziğin, senin ritmin.", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
    Spacer(Modifier.height(14.dp))
    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF5735A5), Color(0xFF147D69))), RoundedCornerShape(22.dp)).padding(18.dp)) {
     Column {
-     Text("KENDİ MÜZİĞİNİ DİNLE", color = Color.White, fontWeight = FontWeight.Bold)
-     Text("Telefonundaki MP3 dosyaları ve favorilerin burada.", color = Color.White.copy(alpha = .85f))
+     Text(if (tab == 3) "MÜZİK KEŞFET" else "KENDİ MÜZİĞİNİ DİNLE", color = Color.White, fontWeight = FontWeight.Bold)
+     Text(if (tab == 3) "Yıl, tür veya sanatçı ara; sonuçları sırayla dinle." else "Telefonundaki MP3 dosyaları ve favorilerin burada.", color = Color.White.copy(alpha = .85f))
      Spacer(Modifier.height(8.dp))
-     Text("${tracks.size} şarkı bulundu", color = Color.White)
+     Text("${if (tab == 3) onlineTracks.size else tracks.size} şarkı bulundu", color = Color.White)
     }
    }
    Spacer(Modifier.height(14.dp))
-   OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Şarkı veya sanatçı ara") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+   OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (tab == 3) "Örn. 2025 yerli hit" else "Şarkı veya sanatçı ara") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+   if (tab == 3) {
+    Button(onClick = { onSearchOnline(query) }, enabled = query.isNotBlank() && !onlineLoading, modifier = Modifier.fillMaxWidth()) {
+     if (onlineLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Default.Search, null)
+     Spacer(Modifier.width(8.dp)); Text("İnternette ara")
+    }
+    onlineError?.let { Text(it, color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodySmall) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+     Text("Arama sonuçları", color = Color.White, fontWeight = FontWeight.Bold)
+     if (onlineTracks.isNotEmpty()) TextButton(onClick = { onPlayOnlineQueue(onlineTracks.first()) }) { Text("Tümünü sırayla çal") }
+    }
+    LazyColumn(Modifier.weight(1f)) {
+     items(onlineTracks, key = { it.uri }) { track ->
+      Row(Modifier.fillMaxWidth().clickable { onPlayOnlineQueue(track) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+       Icon(Icons.Default.MusicNote, null, tint = Color(0xFF1ED760), modifier = Modifier.size(42.dp).padding(8.dp))
+       Column(Modifier.weight(1f).padding(start = 8.dp)) {
+        Text(track.title, color = Color.White, maxLines = 1)
+        Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+       }
+       IconButton(onClick = { onPlayOnlineQueue(track) }) { Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF1ED760)) }
+      }
+     }
+    }
+   } else {
    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
     Text(if (tab == 1) "Favorilerim" else "Telefonumdaki MP3'ler", color = Color.White, fontWeight = FontWeight.Bold)
     TextButton(onClick = onRefresh) { Text("Yenile") }
@@ -248,6 +273,7 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
       }
      }
     }
+   }
    }
    selected?.let { track ->
     Column(Modifier.fillMaxWidth().background(Color(0xFF29293A), RoundedCornerShape(16.dp)).padding(12.dp)) {
