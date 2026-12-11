@@ -225,7 +225,7 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
     Text("♫  ♪", color = Color(0xFFB36BFF), style = MaterialTheme.typography.titleLarge)
    }
    Spacer(Modifier.height(14.dp))
-   Text(if (tab == 1) "Favori şarkıların" else if (tab == 3) "Yeni müzikler keşfet" else "Müziğin, senin ritmin.", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+   Text(if (tab == 1) "Favori şarkıların" else if (tab == 3) "Ahmet, asla vazgeçme; inan ve dua et. Çabalayarak ve gayretle mutlaka hedefine ulaşacaksın." else "Müziğin, senin ritmin.", style = MaterialTheme.typography.titleLarge, lineHeight = 30.sp, color = Color(0xFFFFD166), fontWeight = FontWeight.ExtraBold)
    Spacer(Modifier.height(14.dp))
    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF4D278A), Color(0xFF173E56), Color(0xFF126C5B))), RoundedCornerShape(24.dp)).padding(18.dp)) {
     Column {
