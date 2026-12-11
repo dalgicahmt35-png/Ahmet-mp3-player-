@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
@@ -202,6 +204,7 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
  }
  var query by remember { mutableStateOf("") }
  var tab by remember { mutableIntStateOf(0) }
+ var showFullOnlineList by remember { mutableStateOf(false) }
  val source = if (tab == 1) tracks.filter { it.uri in favorites } else tracks
  val filtered = source.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
  Scaffold(containerColor = Color(0xFF101018), bottomBar = {
@@ -277,7 +280,14 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
     onlineError?.let { Text(it, color = Color(0xFFFF8A80), style = MaterialTheme.typography.bodySmall) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
      Text("Arama sonuçları", color = Color.White, fontWeight = FontWeight.Bold)
-     if (onlineTracks.isNotEmpty()) TextButton(onClick = { onPlayOnlineQueue(onlineTracks.first()) }) { Text("Tümünü sırayla çal") }
+     Row(verticalAlignment = Alignment.CenterVertically) {
+      if (onlineTracks.isNotEmpty()) {
+       TextButton(onClick = { onPlayOnlineQueue(onlineTracks.first()) }) { Text("Tümünü sırayla çal") }
+       IconButton(onClick = { showFullOnlineList = true }) {
+        Icon(Icons.Default.Fullscreen, contentDescription = "Listeyi tam ekran aç", tint = Color(0xFFFFD166))
+       }
+      }
+     }
     }
     LazyColumn(Modifier.weight(1f)) {
      items(onlineTracks, key = { it.uri }) { track ->
@@ -288,6 +298,41 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
         Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
        }
        IconButton(onClick = { onPlayOnlineQueue(track) }) { Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF1ED760)) }
+      }
+     }
+    }
+    if (showFullOnlineList) {
+     Dialog(onDismissRequest = { showFullOnlineList = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+      Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF101018)) {
+       Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+         Column(Modifier.weight(1f)) {
+          Text("Tüm arama sonuçları", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+          Text("${onlineTracks.size} şarkı • Seçmek için dokun", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+         }
+         IconButton(onClick = { showFullOnlineList = false }) {
+          Icon(Icons.Default.Close, contentDescription = "Kapat", tint = Color.White)
+         }
+        }
+        if (onlineTracks.isNotEmpty()) {
+         Button(onClick = { onPlayOnlineQueue(onlineTracks.first()); showFullOnlineList = false }, modifier = Modifier.fillMaxWidth()) {
+          Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Tümünü sırayla çal")
+         }
+        }
+        LazyColumn(Modifier.weight(1f)) {
+         items(onlineTracks, key = { it.uri }) { track ->
+          Row(Modifier.fillMaxWidth().clickable { onPlayOnlineQueue(track); showFullOnlineList = false }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+           Icon(Icons.Default.MusicNote, null, tint = Color(0xFF1ED760), modifier = Modifier.size(42.dp).padding(8.dp))
+           Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(track.title, color = Color.White, maxLines = 2)
+            Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+           }
+           Icon(Icons.Default.PlayCircle, null, tint = Color(0xFF1ED760), modifier = Modifier.size(28.dp))
+          }
+          HorizontalDivider(color = Color.White.copy(alpha = .08f))
+         }
+        }
+       }
       }
      }
     }
