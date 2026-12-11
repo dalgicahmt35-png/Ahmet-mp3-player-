@@ -1,14 +1,12 @@
 # Ahmet MP3 Player
 
-Android için Kotlin + Jetpack Compose + AndroidX Media3 tabanlı müzik çalar.
+Android için Kotlin, Jetpack Compose ve AndroidX Media3 tabanlı müzik çalar.
 
-## Özellikler
-- Telefonda bulunan müzikleri MediaStore üzerinden listeleme.
-- Şarkı ve sanatçı adına göre arama.
-- Favori şarkıları kalıcı olarak saklama.
-- Media3 ile arka planda oynatma ve medya oturumu.
+- Telefonda bulunan müzikleri listeler.
+- Şarkı ve sanatçı adına göre arama yapar.
+- Favori şarkıları cihazda kalıcı olarak saklar.
+- Media3 medya oturumu ile arka planda oynatmayı destekler.
 
-## APK derlemesi
-GitHub Actions, her push işleminde Android debug APK üretir. Derleme tamamlandığında **Actions → Android APK Build → Artifacts** bölümünden APK indirilebilir.
+Her main dalı güncellemesinde GitHub Actions debug APK oluşturur. APK, Actions bölümündeki workflow artifact alanından indirilebilir.
 
-Not: Bu sürüm yerel müzik dosyalarını çalar. Lisanslı bir çevrimiçi müzik sağlayıcısı ve çevrimdışı önbellek entegrasyonu henüz eklenmemiştir.
+Bu sürüm yerel müzik dosyalarını çalar. Çevrimiçi katalog ve çevrimdışı akış önbelleği henüz eklenmemiştir.
