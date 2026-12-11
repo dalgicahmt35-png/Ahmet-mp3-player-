@@ -1,0 +1,158 @@
+package com.ahmet.muzik
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.MoreExecutors
+
+data class Track(val title: String, val artist: String, val uri: String)
+
+class MainActivity : ComponentActivity() {
+ private var controller by mutableStateOf<MediaController?>(null)
+ private var tracks by mutableStateOf<List<Track>>(emptyList())
+ private var selected by mutableStateOf<Track?>(null)
+ private var playing by mutableStateOf(false)
+ private var favorites by mutableStateOf<Set<String>>(emptySet())
+ private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) loadTracks() }
+
+ override fun onCreate(savedInstanceState: Bundle?) {
+  super.onCreate(savedInstanceState)
+  favorites = getSharedPreferences("ahmet_music", Context.MODE_PRIVATE).getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
+  val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+  val future = MediaController.Builder(this, token).buildAsync()
+  future.addListener({ controller = future.get() }, MoreExecutors.directExecutor())
+  requestAudioPermission()
+  setContent {
+   MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF1ED760), secondary = Color(0xFFB36BFF), background = Color(0xFF101018), surface = Color(0xFF1C1C29))) {
+    MusicHome(tracks, selected, playing, favorites, { requestAudioPermission() }, { playTrack(it) }, {
+     controller?.let { c -> if (c.isPlaying) c.pause() else c.play(); playing = c.isPlaying }
+    }, { toggleFavorite(it) })
+   }
+  }
+ }
+
+ private fun requestAudioPermission() {
+  val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+  if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) loadTracks() else permissionLauncher.launch(p)
+ }
+ private fun loadTracks() {
+  val result = mutableListOf<Track>()
+  val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+  val projection = arrayOf(MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media._ID)
+  contentResolver.query(collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} ASC")?.use { c ->
+   val t = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+   val a = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+   val idCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+   while (c.moveToNext()) {
+    val uri = ContentUris.withAppendedId(collection, c.getLong(idCol)).toString()
+    result.add(Track(c.getString(t) ?: "Bilinmeyen şarkı", c.getString(a) ?: "Bilinmeyen sanatçı", uri))
+   }
+  }
+  tracks = result
+ }
+ private fun toggleFavorite(track: Track) {
+  favorites = if (track.uri in favorites) favorites - track.uri else favorites + track.uri
+  getSharedPreferences("ahmet_music", Context.MODE_PRIVATE).edit().putStringSet("favorites", favorites).apply()
+ }
+ private fun playTrack(track: Track) {
+  selected = track
+  controller?.let { it.setMediaItem(MediaItem.fromUri(track.uri)); it.prepare(); it.play(); playing = true }
+ }
+ override fun onDestroy() { controller?.release(); super.onDestroy() }
+}
+
+@Composable
+private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, favorites: Set<String>,
+ onRefresh: () -> Unit, onPlay: (Track) -> Unit, onToggle: () -> Unit, onFavorite: (Track) -> Unit) {
+ var query by remember { mutableStateOf("") }
+ var tab by remember { mutableIntStateOf(0) }
+ val source = if (tab == 1) tracks.filter { it.uri in favorites } else tracks
+ val filtered = source.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
+ Scaffold(containerColor = Color(0xFF101018), bottomBar = {
+  NavigationBar(containerColor = Color(0xFF191925)) {
+   NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Ana sayfa") })
+   NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.Favorite, null) }, label = { Text("Favoriler") })
+   NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Kitaplığım") })
+  }
+ }) { padding ->
+  Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
+   Spacer(Modifier.height(18.dp))
+   Text("AHMET MP3 PLAYER", color = Color(0xFF1ED760), fontWeight = FontWeight.Bold)
+   Text(if (tab == 1) "Favori şarkıların" else "Müziğin, senin ritmin.", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+   Spacer(Modifier.height(14.dp))
+   Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF5735A5), Color(0xFF147D69))), RoundedCornerShape(22.dp)).padding(18.dp)) {
+    Column {
+     Text("KENDİ MÜZİĞİNİ DİNLE", color = Color.White, fontWeight = FontWeight.Bold)
+     Text("Telefonundaki MP3 dosyaları ve favorilerin burada.", color = Color.White.copy(alpha = .85f))
+     Spacer(Modifier.height(8.dp))
+     Text("${tracks.size} şarkı bulundu", color = Color.White)
+    }
+   }
+   Spacer(Modifier.height(14.dp))
+   OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Şarkı veya sanatçı ara") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Text(if (tab == 1) "Favorilerim" else "Telefonumdaki MP3'ler", color = Color.White, fontWeight = FontWeight.Bold)
+    TextButton(onClick = onRefresh) { Text("Yenile") }
+   }
+   if (filtered.isEmpty()) {
+    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+     Text(if (tab == 1) "Henüz favorin yok. Şarkıların yanındaki kalbe dokun." else "MP3 bulunamadı. Telefona müzik ekleyip Yenile'ye dokun.", color = Color.LightGray)
+    }
+   } else {
+    LazyColumn(Modifier.weight(1f)) {
+     items(filtered, key = { it.uri }) { track ->
+      Row(Modifier.fillMaxWidth().clickable { onPlay(track) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+       Box(Modifier.size(46.dp).background(Brush.linearGradient(listOf(Color(0xFF7A39B8), Color(0xFF1D9A78))), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null, tint = Color.White) }
+       Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+       }
+       IconButton(onClick = { onFavorite(track) }) {
+        Icon(if (track.uri in favorites) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null, tint = if (track.uri in favorites) Color(0xFFFF5C8A) else Color.LightGray)
+       }
+       IconButton(onClick = { onPlay(track) }) { Icon(Icons.Default.PlayArrow, null, tint = Color(0xFF1ED760)) }
+      }
+     }
+    }
+   }
+   selected?.let { track ->
+    Row(Modifier.fillMaxWidth().background(Color(0xFF29293A), RoundedCornerShape(16.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+     Icon(Icons.Default.Album, null, tint = Color(0xFF1ED760))
+     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+      Text(track.title, color = Color.White, maxLines = 1)
+      Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+     }
+     IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White) }
+    }
+   }
+   Spacer(Modifier.height(8.dp))
+  }
+ }
+}
