@@ -21,12 +21,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -47,9 +49,9 @@ class MainActivity : ComponentActivity() {
   favorites = getSharedPreferences("ahmet_music", Context.MODE_PRIVATE).getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
   setContent {
    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF1ED760), secondary = Color(0xFFB36BFF), background = Color(0xFF101018), surface = Color(0xFF1C1C29))) {
-    MusicHome(tracks, selected, playing, favorites, { requestAudioPermission() }, { playTrack(it) }, {
+    MusicHome(tracks, selected, playing, favorites, controller, { requestAudioPermission() }, { playTrack(it) }, {
      controller?.let { c -> if (c.isPlaying) c.pause() else c.play(); playing = c.isPlaying }
-    }, { toggleFavorite(it) })
+    }, { controller?.seekTo(it) }, { toggleFavorite(it) })
    }
   }
   // UI is rendered before permission prompts or the Media3 service connection starts.
@@ -119,7 +121,22 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, favorites: Set<String>,
- onRefresh: () -> Unit, onPlay: (Track) -> Unit, onToggle: () -> Unit, onFavorite: (Track) -> Unit) {
+ controller: MediaController?, onRefresh: () -> Unit, onPlay: (Track) -> Unit, onToggle: () -> Unit,
+ onSeek: (Long) -> Unit, onFavorite: (Track) -> Unit) {
+ var positionMs by remember { mutableLongStateOf(0L) }
+ var durationMs by remember { mutableLongStateOf(0L) }
+ var draggingPosition by remember { mutableStateOf<Float?>(null) }
+ LaunchedEffect(controller, selected, playing) {
+  while (selected != null) {
+   val c = controller
+   if (c != null) {
+    val d = c.duration
+    durationMs = if (d != C.TIME_UNSET && d > 0) d else 0L
+    if (draggingPosition == null) positionMs = c.currentPosition.coerceAtLeast(0L)
+   }
+   delay(400)
+  }
+ }
  var query by remember { mutableStateOf("") }
  var tab by remember { mutableIntStateOf(0) }
  val source = if (tab == 1) tracks.filter { it.uri in favorites } else tracks
@@ -172,16 +189,42 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
     }
    }
    selected?.let { track ->
-    Row(Modifier.fillMaxWidth().background(Color(0xFF29293A), RoundedCornerShape(16.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-     Icon(Icons.Default.Album, null, tint = Color(0xFF1ED760))
-     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-      Text(track.title, color = Color.White, maxLines = 1)
-      Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.fillMaxWidth().background(Color(0xFF29293A), RoundedCornerShape(16.dp)).padding(12.dp)) {
+     Row(verticalAlignment = Alignment.CenterVertically) {
+      Icon(Icons.Default.Album, null, tint = Color(0xFF1ED760))
+      Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+       Text(track.title, color = Color.White, maxLines = 1)
+       Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+      }
+      IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White) }
      }
-     IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White) }
+     if (durationMs > 0L) {
+      Slider(
+       value = (draggingPosition ?: positionMs.toFloat()).coerceIn(0f, durationMs.toFloat()),
+       onValueChange = { draggingPosition = it },
+       onValueChangeFinished = {
+        draggingPosition?.let { onSeek(it.toLong()) }
+        draggingPosition = null
+       },
+       valueRange = 0f..durationMs.toFloat(),
+       colors = SliderDefaults.colors(thumbColor = Color(0xFF1ED760), activeTrackColor = Color(0xFF1ED760))
+      )
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+       Text(formatTime(draggingPosition?.toLong() ?: positionMs), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+       Text("-" + formatTime((durationMs - (draggingPosition?.toLong() ?: positionMs)).coerceAtLeast(0L)), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+      }
+     } else {
+      Text("Müzik süresi yükleniyor…", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+     }
     }
    }
    Spacer(Modifier.height(8.dp))
   }
  }
+}
+
+ 
+private fun formatTime(milliseconds: Long): String {
+ val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+ return "%d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }
