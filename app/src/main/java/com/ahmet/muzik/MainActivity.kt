@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
  private var playbackQueue by mutableStateOf<List<Track>>(emptyList())
  private var queueIndex by mutableIntStateOf(-1)
  private var playing by mutableStateOf(false)
+ private var playerExpanded by mutableStateOf(false)
  private var favorites by mutableStateOf<Set<String>>(emptySet())
  private var onlineTracks by mutableStateOf<List<Track>>(emptyList())
  private var onlineLoading by mutableStateOf(false)
@@ -64,9 +65,9 @@ class MainActivity : ComponentActivity() {
   favorites = getSharedPreferences("ahmet_music", Context.MODE_PRIVATE).getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
   setContent {
    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF1ED760), secondary = Color(0xFFB36BFF), background = Color(0xFF101018), surface = Color(0xFF1C1C29))) {
-    MusicHome(tracks, selected, playing, favorites, controller, onlineTracks, onlineLoading, onlineError, { requestAudioPermission() }, { playTrack(it) }, { searchOnline(it) }, { playOnlineQueue(it) }, {
+    MusicHome(tracks, selected, playing, playerExpanded, favorites, controller, onlineTracks, onlineLoading, onlineError, { requestAudioPermission() }, { playTrack(it) }, { searchOnline(it) }, { playOnlineQueue(it) }, {
      controller?.let { c -> if (c.isPlaying) c.pause() else c.play(); playing = c.isPlaying }
-    }, { controller?.seekTo(it) }, { toggleFavorite(it) }, { selected = null }, { skipPrevious() }, { skipNext() })
+    }, { controller?.seekTo(it) }, { toggleFavorite(it) }, { playerExpanded = false }, { playerExpanded = true }, { stopPlayback() }, { skipPrevious() }, { skipNext() })
    }
   }
   // UI is rendered before permission prompts or the Media3 service connection starts.
@@ -188,6 +189,14 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
+ private fun stopPlayback() {
+  controller?.let { c -> c.stop(); c.clearMediaItems() }
+  playing = false
+  selected = null
+  playerExpanded = false
+  playbackQueue = emptyList()
+  queueIndex = -1
+ }
  private fun skipPrevious() {
   val c = controller ?: return
   if (queueIndex > 0) {
@@ -210,10 +219,10 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, favorites: Set<String>,
+private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, playerExpanded: Boolean, favorites: Set<String>,
  controller: MediaController?, onlineTracks: List<Track>, onlineLoading: Boolean, onlineError: String?,
  onRefresh: () -> Unit, onPlay: (Track) -> Unit, onSearchOnline: (String) -> Unit,
- onPlayOnlineQueue: (Track) -> Unit, onToggle: () -> Unit, onSeek: (Long) -> Unit, onFavorite: (Track) -> Unit, onClosePlayer: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit) {
+ onPlayOnlineQueue: (Track) -> Unit, onToggle: () -> Unit, onSeek: (Long) -> Unit, onFavorite: (Track) -> Unit, onClosePlayer: () -> Unit, onOpenPlayer: () -> Unit, onStopPlayback: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit) {
  var positionMs by remember { mutableLongStateOf(0L) }
  var durationMs by remember { mutableLongStateOf(0L) }
  var draggingPosition by remember { mutableStateOf<Float?>(null) }
@@ -234,11 +243,24 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
  val source = if (tab == 1) tracks.filter { it.uri in favorites } else tracks
  val filtered = source.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
  Scaffold(containerColor = Color(0xFF101018), bottomBar = {
-  NavigationBar(containerColor = Color(0xFF191925)) {
+  Column {
+   selected?.let { track ->
+    Row(Modifier.fillMaxWidth().background(Color(0xFF252536)).clickable { onOpenPlayer() }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+     Icon(Icons.Default.MusicNote, null, tint = Color(0xFF1ED760), modifier = Modifier.size(30.dp))
+     Column(Modifier.weight(1f).padding(start = 9.dp)) {
+      Text(track.title, color = Color.White, maxLines = 1, fontWeight = FontWeight.SemiBold)
+      Text(track.artist, color = Color.LightGray, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+     }
+     IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Duraklat" else "Oynat", tint = Color(0xFF1ED760)) }
+     IconButton(onClick = onStopPlayback) { Icon(Icons.Default.Stop, "Durdur", tint = Color.White) }
+    }
+   }
+   NavigationBar(containerColor = Color(0xFF191925)) {
    NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Ana sayfa") })
    NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.Favorite, null) }, label = { Text("Favoriler") })
    NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Kitaplığım") })
    NavigationBarItem(tab == 3, { tab = 3 }, icon = { Icon(Icons.Default.Language, null) }, label = { Text("İnternet") })
+   }
   }
  }) { padding ->
   Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
@@ -389,7 +411,7 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
     }
    }
    }
-   selected?.let { track ->
+   if (playerExpanded) selected?.let { track ->
     Dialog(onDismissRequest = onClosePlayer, properties = DialogProperties(usePlatformDefaultWidth = false)) {
      Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF101018)) {
       Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.Center) {
