@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF1ED760), secondary = Color(0xFFB36BFF), background = Color(0xFF101018), surface = Color(0xFF1C1C29))) {
     MusicHome(tracks, selected, playing, favorites, controller, onlineTracks, onlineLoading, onlineError, { requestAudioPermission() }, { playTrack(it) }, { searchOnline(it) }, { playOnlineQueue(it) }, {
      controller?.let { c -> if (c.isPlaying) c.pause() else c.play(); playing = c.isPlaying }
-    }, { controller?.seekTo(it) }, { toggleFavorite(it) })
+    }, { controller?.seekTo(it) }, { toggleFavorite(it) }, { selected = null })
    }
   }
   // UI is rendered before permission prompts or the Media3 service connection starts.
@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity() {
 private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, favorites: Set<String>,
  controller: MediaController?, onlineTracks: List<Track>, onlineLoading: Boolean, onlineError: String?,
  onRefresh: () -> Unit, onPlay: (Track) -> Unit, onSearchOnline: (String) -> Unit,
- onPlayOnlineQueue: (Track) -> Unit, onToggle: () -> Unit, onSeek: (Long) -> Unit, onFavorite: (Track) -> Unit) {
+ onPlayOnlineQueue: (Track) -> Unit, onToggle: () -> Unit, onSeek: (Long) -> Unit, onFavorite: (Track) -> Unit, onClosePlayer: () -> Unit) {
  var positionMs by remember { mutableLongStateOf(0L) }
  var durationMs by remember { mutableLongStateOf(0L) }
  var draggingPosition by remember { mutableStateOf<Float?>(null) }
@@ -364,32 +364,51 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
    }
    }
    selected?.let { track ->
-    Column(Modifier.fillMaxWidth().background(Color(0xFF29293A), RoundedCornerShape(16.dp)).padding(12.dp)) {
-     Row(verticalAlignment = Alignment.CenterVertically) {
-      Icon(Icons.Default.Album, null, tint = Color(0xFF1ED760))
-      Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-       Text(track.title, color = Color.White, maxLines = 1)
-       Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+    Dialog(onDismissRequest = onClosePlayer, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF101018)) {
+      Box(Modifier.fillMaxSize().padding(22.dp), contentAlignment = Alignment.Center) {
+       Column(
+        Modifier.fillMaxWidth().background(
+         Brush.linearGradient(listOf(Color(0xFF34205C), Color(0xFF1D344A), Color(0xFF153E38))),
+         RoundedCornerShape(30.dp)
+        ).padding(horizontal = 24.dp, vertical = 30.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+       ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+         IconButton(onClick = onClosePlayer) { Icon(Icons.Default.Close, contentDescription = "Çalma ekranını kapat", tint = Color.White) }
+        }
+        Box(Modifier.size(150.dp).background(Color.White.copy(alpha = .09f), RoundedCornerShape(32.dp)), contentAlignment = Alignment.Center) {
+         Icon(Icons.Default.Album, null, tint = Color(0xFFFFD166), modifier = Modifier.size(92.dp))
+        }
+        Spacer(Modifier.height(28.dp))
+        Text(track.title, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2)
+        Spacer(Modifier.height(6.dp))
+        Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        Spacer(Modifier.height(28.dp))
+        if (durationMs > 0L) {
+         Slider(
+          value = (draggingPosition ?: positionMs.toFloat()).coerceIn(0f, durationMs.toFloat()),
+          onValueChange = { draggingPosition = it },
+          onValueChangeFinished = {
+           draggingPosition?.let { onSeek(it.toLong()) }
+           draggingPosition = null
+          },
+          valueRange = 0f..durationMs.toFloat(),
+          colors = SliderDefaults.colors(thumbColor = Color(0xFFFFD166), activeTrackColor = Color(0xFFFFD166))
+         )
+         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+          Text(formatTime(draggingPosition?.toLong() ?: positionMs), color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+          Text("-" + formatTime((durationMs - (draggingPosition?.toLong() ?: positionMs)).coerceAtLeast(0L)), color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+         }
+        } else {
+         Text("Müzik süresi yükleniyor…", color = Color.LightGray)
+        }
+        Spacer(Modifier.height(24.dp))
+        IconButton(onClick = onToggle, modifier = Modifier.size(76.dp).background(Color(0xFF1ED760), RoundedCornerShape(50))) {
+         Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (playing) "Duraklat" else "Oynat", tint = Color(0xFF101018), modifier = Modifier.size(46.dp))
+        }
+       }
       }
-      IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White) }
-     }
-     if (durationMs > 0L) {
-      Slider(
-       value = (draggingPosition ?: positionMs.toFloat()).coerceIn(0f, durationMs.toFloat()),
-       onValueChange = { draggingPosition = it },
-       onValueChangeFinished = {
-        draggingPosition?.let { onSeek(it.toLong()) }
-        draggingPosition = null
-       },
-       valueRange = 0f..durationMs.toFloat(),
-       colors = SliderDefaults.colors(thumbColor = Color(0xFF1ED760), activeTrackColor = Color(0xFF1ED760))
-      )
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-       Text(formatTime(draggingPosition?.toLong() ?: positionMs), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-       Text("-" + formatTime((durationMs - (draggingPosition?.toLong() ?: positionMs)).coerceAtLeast(0L)), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-      }
-     } else {
-      Text("Müzik süresi yükleniyor…", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
      }
     }
    }
