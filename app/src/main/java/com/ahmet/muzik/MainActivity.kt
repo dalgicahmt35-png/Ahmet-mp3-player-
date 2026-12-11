@@ -8,6 +8,13 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.lifecycleScope
+import java.net.HttpURLConnection
+import java.net.URL
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,7 +41,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 
-data class Track(val title: String, val artist: String, val uri: String)
+data class Track(val title: String, val artist: String, val uri: String, val isOnline: Boolean = false)
 
 class MainActivity : ComponentActivity() {
  private var controller by mutableStateOf<MediaController?>(null)
@@ -42,6 +49,9 @@ class MainActivity : ComponentActivity() {
  private var selected by mutableStateOf<Track?>(null)
  private var playing by mutableStateOf(false)
  private var favorites by mutableStateOf<Set<String>>(emptySet())
+ private var onlineTracks by mutableStateOf<List<Track>>(emptyList())
+ private var onlineLoading by mutableStateOf(false)
+ private var onlineError by mutableStateOf<String?>(null)
  private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) loadTracks() }
 
  override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,7 +59,7 @@ class MainActivity : ComponentActivity() {
   favorites = getSharedPreferences("ahmet_music", Context.MODE_PRIVATE).getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
   setContent {
    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF1ED760), secondary = Color(0xFFB36BFF), background = Color(0xFF101018), surface = Color(0xFF1C1C29))) {
-    MusicHome(tracks, selected, playing, favorites, controller, { requestAudioPermission() }, { playTrack(it) }, {
+    MusicHome(tracks, selected, playing, favorites, controller, onlineTracks, onlineLoading, onlineError, { requestAudioPermission() }, { playTrack(it) }, { searchOnline(it) }, { playOnlineQueue(it) }, {
      controller?.let { c -> if (c.isPlaying) c.pause() else c.play(); playing = c.isPlaying }
     }, { controller?.seekTo(it) }, { toggleFavorite(it) })
    }
@@ -98,6 +108,57 @@ class MainActivity : ComponentActivity() {
    }
   }
   tracks = result
+ }
+ private fun searchOnline(query: String) {
+  if (query.isBlank()) return
+  onlineLoading = true
+  onlineError = null
+  lifecycleScope.launch {
+   try {
+    val found = withContext(Dispatchers.IO) {
+     val encoded = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+     val url = URL("https://api.audius.co/v1/tracks/search?query=" + encoded + "&limit=30&app_name=AhmetMP3Player")
+     val connection = (url.openConnection() as HttpURLConnection).apply {
+      requestMethod = "GET"
+      connectTimeout = 15000
+      readTimeout = 20000
+     }
+     try {
+      val body = connection.inputStream.bufferedReader().use { it.readText() }
+      val data = JSONObject(body).optJSONArray("data") ?: org.json.JSONArray()
+      buildList {
+       for (i in 0 until data.length()) {
+        val item = data.optJSONObject(i) ?: continue
+        if (!item.optBoolean("is_streamable", true)) continue
+        val id = item.optString("id")
+        if (id.isBlank() || id == "null") continue
+        val user = item.optJSONObject("user")
+        val title = item.optString("title", "Bilinmeyen şarkı")
+        val artist = user?.optString("name", "Bilinmeyen sanatçı") ?: "Bilinmeyen sanatçı"
+        val stream = "https://api.audius.co/v1/tracks/" + id + "/stream?app_name=AhmetMP3Player"
+        add(Track(title, artist, stream, true))
+       }
+      }
+     } finally { connection.disconnect() }
+    }
+    onlineTracks = found
+    if (found.isEmpty()) onlineError = "Bu arama için çalınabilir parça bulunamadı."
+   } catch (e: Exception) {
+    onlineError = "İnternet araması başarısız. Bağlantını kontrol edip tekrar dene."
+   } finally { onlineLoading = false }
+  }
+ }
+ private fun playOnlineQueue(track: Track) {
+  val c = controller ?: return
+  val queue = onlineTracks.filter { it.isOnline }
+  val index = queue.indexOfFirst { it.uri == track.uri }.coerceAtLeast(0)
+  try {
+   c.setMediaItems(queue.map { MediaItem.fromUri(it.uri) }, index, 0L)
+   c.prepare()
+   c.play()
+   selected = track
+   playing = true
+  } catch (_: Exception) { playing = false }
  }
  private fun toggleFavorite(track: Track) {
   favorites = if (track.uri in favorites) favorites - track.uri else favorites + track.uri
