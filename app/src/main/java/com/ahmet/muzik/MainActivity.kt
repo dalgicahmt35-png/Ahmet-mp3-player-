@@ -225,7 +225,30 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
     Text("♫  ♪", color = Color(0xFFB36BFF), style = MaterialTheme.typography.titleLarge)
    }
    Spacer(Modifier.height(14.dp))
-   Text(if (tab == 1) "Favori şarkıların" else if (tab == 3) "Ahmet, asla vazgeçme; inan ve dua et. Çabalayarak ve gayretle mutlaka hedefine ulaşacaksın." else "Müziğin, senin ritmin.", style = MaterialTheme.typography.titleLarge, lineHeight = 30.sp, color = Color(0xFFFFD166), fontWeight = FontWeight.ExtraBold)
+   if (tab == 3) {
+    Box(
+     Modifier.fillMaxWidth()
+      .background(
+       Brush.linearGradient(listOf(Color(0xFF32145F), Color(0xFF172C55), Color(0xFF0D554F))),
+       RoundedCornerShape(24.dp)
+      )
+      .padding(20.dp)
+    ) {
+     Row(verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+       Text("KENDİNE İNAN • DUA ET • VAZGEÇME", color = Color(0xFFFFD166), fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, style = MaterialTheme.typography.labelSmall)
+       Spacer(Modifier.height(10.dp))
+       Text("Ahmet, asla vazgeçme!", color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineSmall)
+       Spacer(Modifier.height(7.dp))
+       Text("İnan ve dua et. Çabalayarak ve gayretle mutlaka hedefine ulaşacaksın.", color = Color(0xFFF1EAFB), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, lineHeight = 27.sp)
+      }
+      Spacer(Modifier.width(8.dp))
+      Text("✦", color = Color(0xFFFFD166), style = MaterialTheme.typography.displayLarge)
+     }
+    }
+   } else {
+    Text(if (tab == 1) "Favori şarkıların" else "Müziğin, senin ritmin.", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+   }
    Spacer(Modifier.height(14.dp))
    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF4D278A), Color(0xFF173E56), Color(0xFF126C5B))), RoundedCornerShape(24.dp)).padding(18.dp)) {
     Column {
