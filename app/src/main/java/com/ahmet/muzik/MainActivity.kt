@@ -50,6 +50,8 @@ class MainActivity : ComponentActivity() {
  private var controller by mutableStateOf<MediaController?>(null)
  private var tracks by mutableStateOf<List<Track>>(emptyList())
  private var selected by mutableStateOf<Track?>(null)
+ private var playbackQueue by mutableStateOf<List<Track>>(emptyList())
+ private var queueIndex by mutableIntStateOf(-1)
  private var playing by mutableStateOf(false)
  private var favorites by mutableStateOf<Set<String>>(emptySet())
  private var onlineTracks by mutableStateOf<List<Track>>(emptyList())
@@ -64,7 +66,7 @@ class MainActivity : ComponentActivity() {
    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF1ED760), secondary = Color(0xFFB36BFF), background = Color(0xFF101018), surface = Color(0xFF1C1C29))) {
     MusicHome(tracks, selected, playing, favorites, controller, onlineTracks, onlineLoading, onlineError, { requestAudioPermission() }, { playTrack(it) }, { searchOnline(it) }, { playOnlineQueue(it) }, {
      controller?.let { c -> if (c.isPlaying) c.pause() else c.play(); playing = c.isPlaying }
-    }, { controller?.seekTo(it) }, { toggleFavorite(it) }, { selected = null })
+    }, { controller?.seekTo(it) }, { toggleFavorite(it) }, { selected = null }, { skipPrevious() }, { skipNext() })
    }
   }
   // UI is rendered before permission prompts or the Media3 service connection starts.
@@ -155,6 +157,8 @@ class MainActivity : ComponentActivity() {
   val c = controller ?: return
   val queue = onlineTracks.filter { it.isOnline }
   val index = queue.indexOfFirst { it.uri == track.uri }.coerceAtLeast(0)
+  playbackQueue = queue
+  queueIndex = index
   try {
    c.setMediaItems(queue.map { MediaItem.fromUri(it.uri) }, index, 0L)
    c.prepare()
@@ -169,15 +173,37 @@ class MainActivity : ComponentActivity() {
  }
  private fun playTrack(track: Track) {
   selected = track
+  val queue = tracks
+  val index = queue.indexOfFirst { it.uri == track.uri }.coerceAtLeast(0)
+  playbackQueue = queue
+  queueIndex = index
   controller?.let {
    try {
-    it.setMediaItem(MediaItem.fromUri(track.uri))
+    it.setMediaItems(queue.map { item -> MediaItem.fromUri(item.uri) }, index, 0L)
     it.prepare()
     it.play()
     playing = true
    } catch (_: Exception) {
     playing = false
    }
+  }
+ }
+ private fun skipPrevious() {
+  val c = controller ?: return
+  if (queueIndex > 0) {
+   queueIndex--
+   selected = playbackQueue.getOrNull(queueIndex)
+   c.seekToPreviousMediaItem()
+  } else c.seekTo(0L)
+  playing = c.isPlaying
+ }
+ private fun skipNext() {
+  val c = controller ?: return
+  if (queueIndex in 0 until playbackQueue.lastIndex) {
+   queueIndex++
+   selected = playbackQueue.getOrNull(queueIndex)
+   c.seekToNextMediaItem()
+   playing = c.isPlaying
   }
  }
  override fun onDestroy() { controller?.release(); super.onDestroy() }
@@ -187,7 +213,7 @@ class MainActivity : ComponentActivity() {
 private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, favorites: Set<String>,
  controller: MediaController?, onlineTracks: List<Track>, onlineLoading: Boolean, onlineError: String?,
  onRefresh: () -> Unit, onPlay: (Track) -> Unit, onSearchOnline: (String) -> Unit,
- onPlayOnlineQueue: (Track) -> Unit, onToggle: () -> Unit, onSeek: (Long) -> Unit, onFavorite: (Track) -> Unit, onClosePlayer: () -> Unit) {
+ onPlayOnlineQueue: (Track) -> Unit, onToggle: () -> Unit, onSeek: (Long) -> Unit, onFavorite: (Track) -> Unit, onClosePlayer: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit) {
  var positionMs by remember { mutableLongStateOf(0L) }
  var durationMs by remember { mutableLongStateOf(0L) }
  var draggingPosition by remember { mutableStateOf<Float?>(null) }
@@ -404,8 +430,22 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
          Text("Müzik süresi yükleniyor…", color = Color.LightGray)
         }
         Spacer(Modifier.height(24.dp))
-        IconButton(onClick = onToggle, modifier = Modifier.size(76.dp).background(Color(0xFF1ED760), RoundedCornerShape(50))) {
-         Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (playing) "Duraklat" else "Oynat", tint = Color(0xFF101018), modifier = Modifier.size(46.dp))
+        Row(
+         Modifier.fillMaxWidth(),
+         horizontalArrangement = Arrangement.Center,
+         verticalAlignment = Alignment.CenterVertically
+        ) {
+         IconButton(onClick = onPrevious, modifier = Modifier.size(58.dp)) {
+          Icon(Icons.Default.SkipPrevious, contentDescription = "Önceki parça", tint = Color.White, modifier = Modifier.size(38.dp))
+         }
+         Spacer(Modifier.width(18.dp))
+         IconButton(onClick = onToggle, modifier = Modifier.size(76.dp).background(Color(0xFF1ED760), RoundedCornerShape(50))) {
+          Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = if (playing) "Duraklat" else "Oynat", tint = Color(0xFF101018), modifier = Modifier.size(46.dp))
+         }
+         Spacer(Modifier.width(18.dp))
+         IconButton(onClick = onNext, modifier = Modifier.size(58.dp)) {
+          Icon(Icons.Default.SkipNext, contentDescription = "Sonraki parça", tint = Color.White, modifier = Modifier.size(38.dp))
+         }
         }
        }
       }
