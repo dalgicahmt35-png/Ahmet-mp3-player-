@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
@@ -213,15 +214,34 @@ private fun MusicHome(tracks: List<Track>, selected: Track?, playing: Boolean, f
  }) { padding ->
   Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
    Spacer(Modifier.height(18.dp))
-   Text("AHMET MP3 PLAYER", color = Color(0xFF1ED760), fontWeight = FontWeight.Bold)
-   Text(if (tab == 1) "Favori şarkıların" else if (tab == 3) "İnternetten müzik keşfet" else "Müziğin, senin ritmin.", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+   Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Box(Modifier.size(42.dp).background(Brush.linearGradient(listOf(Color(0xFFFFC857), Color(0xFFFF8A3D))), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+     Text("𝄞", color = Color(0xFF20142F), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    }
+    Column(Modifier.weight(1f).padding(start = 11.dp)) {
+     Text("AHMET MP3 PLAYER", color = Color(0xFFFFD166), fontWeight = FontWeight.ExtraBold, letterSpacing = 1.3.sp)
+     Text("MÜZİĞİNİN RİTMİNİ YAKALA", color = Color(0xFFAAA7C4), style = MaterialTheme.typography.labelSmall, letterSpacing = 1.sp)
+    }
+    Text("♫  ♪", color = Color(0xFFB36BFF), style = MaterialTheme.typography.titleLarge)
+   }
    Spacer(Modifier.height(14.dp))
-   Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF5735A5), Color(0xFF147D69))), RoundedCornerShape(22.dp)).padding(18.dp)) {
+   Text(if (tab == 1) "Favori şarkıların" else if (tab == 3) "Yeni müzikler keşfet" else "Müziğin, senin ritmin.", style = MaterialTheme.typography.headlineMedium, color = Color.White, fontWeight = FontWeight.Bold)
+   Spacer(Modifier.height(14.dp))
+   Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF4D278A), Color(0xFF173E56), Color(0xFF126C5B))), RoundedCornerShape(24.dp)).padding(18.dp)) {
     Column {
-     Text(if (tab == 3) "MÜZİK KEŞFET" else "KENDİ MÜZİĞİNİ DİNLE", color = Color.White, fontWeight = FontWeight.Bold)
-     Text(if (tab == 3) "Yıl, tür veya sanatçı ara; sonuçları sırayla dinle." else "Telefonundaki MP3 dosyaları ve favorilerin burada.", color = Color.White.copy(alpha = .85f))
-     Spacer(Modifier.height(8.dp))
-     Text("${if (tab == 3) onlineTracks.size else tracks.size} şarkı bulundu", color = Color.White)
+     Row(verticalAlignment = Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+       Text(if (tab == 3) "MÜZİK KEŞFET" else "KENDİ MÜZİĞİNİ DİNLE", color = Color.White, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+       Text(if (tab == 3) "Yıl, tür veya sanatçı ara; sırayla dinle." else "Telefonundaki şarkılar hep yanında.", color = Color.White.copy(alpha = .88f))
+      }
+      Text("𝄞", color = Color(0xFFFFD166), style = MaterialTheme.typography.displayLarge)
+     }
+     Spacer(Modifier.height(12.dp))
+     Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("♫   ♪   ♬", color = Color(0xFFFFD166), style = MaterialTheme.typography.titleLarge)
+      Spacer(Modifier.width(12.dp))
+      Text("${if (tab == 3) onlineTracks.size else tracks.size} şarkı bulundu", color = Color.White.copy(alpha = .9f), style = MaterialTheme.typography.labelLarge)
+     }
     }
    }
    Spacer(Modifier.height(14.dp))
