@@ -45,16 +45,36 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   favorites = getSharedPreferences("ahmet_music", Context.MODE_PRIVATE).getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
-  val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
-  val future = MediaController.Builder(this, token).buildAsync()
-  future.addListener({ controller = future.get() }, MoreExecutors.directExecutor())
-  requestAudioPermission()
   setContent {
    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF1ED760), secondary = Color(0xFFB36BFF), background = Color(0xFF101018), surface = Color(0xFF1C1C29))) {
     MusicHome(tracks, selected, playing, favorites, { requestAudioPermission() }, { playTrack(it) }, {
      controller?.let { c -> if (c.isPlaying) c.pause() else c.play(); playing = c.isPlaying }
     }, { toggleFavorite(it) })
    }
+  }
+  // UI is rendered before permission prompts or the Media3 service connection starts.
+  window.decorView.post {
+   if (!isFinishing && !isDestroyed) {
+    connectPlaybackController()
+    requestAudioPermission()
+   }
+  }
+ }
+
+
+ private fun connectPlaybackController() {
+  try {
+   val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+   val future = MediaController.Builder(this, token).buildAsync()
+   future.addListener({
+    try {
+     if (!isFinishing && !isDestroyed) controller = future.get()
+    } catch (_: Exception) {
+     controller = null
+    }
+   }, MoreExecutors.directExecutor())
+  } catch (_: Exception) {
+   controller = null
   }
  }
 
@@ -83,7 +103,16 @@ class MainActivity : ComponentActivity() {
  }
  private fun playTrack(track: Track) {
   selected = track
-  controller?.let { it.setMediaItem(MediaItem.fromUri(track.uri)); it.prepare(); it.play(); playing = true }
+  controller?.let {
+   try {
+    it.setMediaItem(MediaItem.fromUri(track.uri))
+    it.prepare()
+    it.play()
+    playing = true
+   } catch (_: Exception) {
+    playing = false
+   }
+  }
  }
  override fun onDestroy() { controller?.release(); super.onDestroy() }
 }
